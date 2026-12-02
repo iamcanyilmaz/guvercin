@@ -20,5 +20,10 @@ Read AGENTS.md first (Expo rules). Project-specific rules:
 - Design language lives in `src/components/ui.tsx` (EmoBadge 3D emoji, BankBadge monogram, Card, Btn, Seg, Sheet…). Colours in `src/store/theme.ts`. Lime `#D4F36B`, ink `#0B0B0C`, Geist font.
 - Months: `data.period` = open month `YYYY-MM`. Calendar paid ticks are keyed `YYYY-MM:eventId`; amounts paid this period are `data.mPaid[debtId]`.
 
+## Web / PWA
+- Deployed from the repo `Dockerfile` (Coolify, port 80): `expo export --platform web` + `scripts/pwa.mjs` (manifest, icons, iOS meta) + `nginx.conf` (SPA fallback, strict CSP — no third-party hosts).
+- `src/lib/pdf/PdfEngine.web.tsx` runs the same pdf.js page in a hidden srcdoc iframe.
+- Guard device-only APIs with `Platform.OS !== 'web'` (notifications, local auth, haptics, file deletion).
+
 ## Before declaring work done
 `npm run typecheck && npm test`, and run the app (`npx expo start`) on a device.

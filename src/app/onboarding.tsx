@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, TextInput, View } from 'react-native';
+import { Platform, ScrollView, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore, flash } from '@/store/store';
@@ -41,7 +41,7 @@ export default function Onboarding() {
             <View style={{ marginTop: 28 }}><Heading a="Kartlarını değil," b="nakdini yönet." size={40} /></View>
             <T size={16} color={t.sub} style={{ marginTop: 14, lineHeight: 23 }}>Hangi kartla harcayacağını, borcun ne zaman biteceğini ve bankaya ne kadar faiz ödediğini tek ekranda gör.</T>
             <View style={{ gap: 10, marginTop: 24 }}>
-              {[['🔐', 'Banka ve e-Devlet şifren hiç istenmez'], ['📱', 'Hesap yok · verilerin sadece telefonunda'], ['📄', 'PDF’ler cihazında okunur, sonra silinir']].map(([e, s]) => <Row key={s} gap={10}><T size={16}>{e}</T><T w="m" size={14} color={t.sub}>{s}</T></Row>)}
+              {[['🔐', 'Banka ve e-Devlet şifren hiç istenmez'], ['📱', 'Hesap yok · verilerin sadece bu cihazda'], ['📄', 'PDF’ler cihazında okunur, sonra silinir']].map(([e, s]) => <Row key={s} gap={10}><T size={16}>{e}</T><T w="m" size={14} color={t.sub}>{s}</T></Row>)}
             </View>
             <View style={{ flex: 1, minHeight: 24 }} />
             <View style={{ height: 60, borderRadius: 20, backgroundColor: t.card, paddingHorizontal: 16, justifyContent: 'center', marginBottom: 12 }}>
@@ -98,13 +98,13 @@ export default function Onboarding() {
             <Row gap={8} style={{ flexWrap: 'wrap', justifyContent: 'center', marginTop: 20 }}>
               {[count ? '💳 ' + d.cards.length + ' kart' : '⚡ Sonra kurarsın', '💸 Aylık ' + fmt0(X.ps.bt.freeAvg) + ' borca', X.best ? '🏆 Bugün ' + X.best.name : ''].filter(Boolean).map((s) => <View key={s} style={{ height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: t.card, justifyContent: 'center' }}><T w="s" size={13} num>{s}</T></View>)}
             </Row>
-            <Card style={{ alignSelf: 'stretch', marginTop: 22 }}>
+            {Platform.OS !== 'web' && <Card style={{ alignSelf: 'stretch', marginTop: 22 }}>
               <Row>
                 <EmoBadge k="zil" size={44} radius={14} />
                 <View style={{ flex: 1 }}><T w="s">Ödeme günlerinde hatırlatalım</T><T size={12} color={t.sub}>Kesim ve son ödeme günleri · faiz yakma</T></View>
                 <Btn title={settings.notif ? '✓ Açık' : 'İzin ver'} kind={settings.notif ? 'soft' : 'lime'} h={40} size={13} onPress={async () => { const ok = await askPermission(); set({ notif: ok }); if (ok) { syncReminders(); flash('🔔 Hatırlatmalar açık'); } else flash('İzin verilmedi · Ayarlar’dan açabilirsin'); }} />
               </Row>
-            </Card>
+            </Card>}
             <View style={{ flex: 1, minHeight: 24 }} />
             <Btn title="Kokpite geç →" onPress={finish} style={{ alignSelf: 'stretch' }} />
           </View>

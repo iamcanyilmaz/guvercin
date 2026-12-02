@@ -9,12 +9,14 @@ import { Icon } from '@/components/Icon';
 import { askPermission, buildReminders, syncReminders, testNotification } from '@/lib/notifications';
 import { manageUrl, PLANS, BILLING_TEST_MODE } from '@/lib/billing';
 import Constants from 'expo-constants';
+import * as Clipboard from 'expo-clipboard';
 
 export default function Profile() {
   const t = useTheme(); const router = useRouter();
   const s = useStore((x) => x.settings); const set = useStore((x) => x.set);
   const resetAll = useStore((x) => x.resetAll); const demo = useStore((x) => !!x.data.imported.demo);
   const [arm, setArm] = useState(false);
+  const [restoreArm, setRestoreArm] = useState(false);
   const initials = (s.name || 'G').trim().split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toLocaleUpperCase('tr-TR');
 
   const toggleNotif = async () => {
@@ -52,11 +54,14 @@ export default function Profile() {
 
       <T w="s" size={13} color={t.sub} style={{ marginTop: 18, marginBottom: 8, marginLeft: 6 }}>Hızlı Ayarlar</T>
       <Card style={{ paddingVertical: 4 }}>
-        {([['zil', 'Ödeme & kesim hatırlatmaları', s.notif, toggleNotif], ['kilit', 'FaceID / Uygulama kilidi', s.appLock, toggleLock], ['ay', 'Koyu tema', s.theme === 'dark', () => set({ theme: s.theme === 'dark' ? 'light' : 'dark' })]] as const).map(([e, l, on, fn], i) => (
+        {(Platform.OS === 'web' ? ([['ay', 'Koyu tema', s.theme === 'dark', () => set({ theme: s.theme === 'dark' ? 'light' : 'dark' })]] as const) : ([['zil', 'Ödeme & kesim hatırlatmaları', s.notif, toggleNotif], ['kilit', 'FaceID / Uygulama kilidi', s.appLock, toggleLock], ['ay', 'Koyu tema', s.theme === 'dark', () => set({ theme: s.theme === 'dark' ? 'light' : 'dark' })]] as const)).map(([e, l, on, fn], i) => (
           <Row key={l} style={{ paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderColor: t.line }}><EmoBadge k={e} size={36} radius={12} /><T w="m" style={{ flex: 1 }}>{l}</T><Toggle on={on} onChange={fn} label={l} /></Row>
         ))}
       </Card>
 
+      {Platform.OS === 'web' ? (
+        <Card style={{ marginTop: 12 }}><T size={13} color={t.sub} style={{ lineHeight: 18 }}>🌐 Web sürümündesin. Ödeme hatırlatmaları ve FaceID mobil uygulamada olacak. Verilerin bu tarayıcıda saklanır; Safari’de <T w="s" size={13}>Paylaş → Ana Ekrana Ekle</T> ile uygulama gibi kullan.</T></Card>
+      ) : (<>
       <T w="s" size={13} color={t.sub} style={{ marginTop: 18, marginBottom: 8, marginLeft: 6 }}>Hatırlatmalar</T>
       <Card style={{ gap: 10, opacity: s.notif ? 1 : 0.55 }}>
         <T size={13} color={t.sub}>Ne zaman</T>
@@ -70,6 +75,7 @@ export default function Profile() {
         }} />
         <T size={11} color={t.muted}>{s.notif ? buildReminders().length + ' hatırlatma planlandı · telefonda yerel olarak' : 'Kapalı'}</T>
       </Card>
+      </>)}
 
       <T w="s" size={13} color={t.sub} style={{ marginTop: 18, marginBottom: 8, marginLeft: 6 }}>Veri &amp; Gizlilik</T>
       <Card style={{ paddingVertical: 4 }}>
@@ -77,6 +83,20 @@ export default function Profile() {
           <Row key={l} style={{ paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderColor: t.line }}><T size={17}>{e}</T><T size={14} color={t.sub} style={{ flex: 1 }}>{l}</T></Row>
         ))}
       </Card>
+      <Row gap={8} style={{ marginTop: 12 }}>
+        <Btn title="📤 Yedeği kopyala" kind="outline" h={46} size={13} style={{ flex: 1 }} onPress={async () => {
+          try { await Clipboard.setStringAsync(JSON.stringify({ app: 'guvercin', v: 1, at: new Date().toISOString(), data: useStore.getState().data })); flash('Yedek panoya kopyalandı · Notlar’a yapıştırıp sakla'); } catch { flash('Kopyalanamadı'); }
+        }} />
+        <Btn title={restoreArm ? 'Mevcut veri silinecek · tekrar dokun' : '📥 Yedeği yükle'} kind="outline" h={46} size={13} style={{ flex: 1 }} onPress={async () => {
+          if (!restoreArm) { setRestoreArm(true); setTimeout(() => setRestoreArm(false), 4000); return; }
+          setRestoreArm(false);
+          try {
+            const o = JSON.parse(await Clipboard.getStringAsync());
+            if (o?.app !== 'guvercin' || !o.data || !Array.isArray(o.data.cards)) throw new Error('x');
+            useStore.getState().patch(o.data); flash('✓ Yedek yüklendi');
+          } catch { flash('Panoda geçerli bir Güvercin yedeği yok'); }
+        }} />
+      </Row>
       {demo && <Btn title="Örnek verileri sil, kendi verilerimle başla" kind="ink" h={48} size={14} style={{ marginTop: 12 }} onPress={() => { useStore.getState().patch(require('@/core/demo').emptyData()); flash('Örnek veriler silindi'); router.back(); }} />}
 
       <T w="s" size={13} color={t.sub} style={{ marginTop: 18, marginBottom: 8, marginLeft: 6 }}>Yasal</T>

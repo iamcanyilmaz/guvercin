@@ -29,6 +29,17 @@ Bilgisayar yoksa: **[TELEFONDAN.md](TELEFONDAN.md)** (GitHub Codespaces + Expo G
 
 Tarayıcıda hızlı bakış: `npx expo start --web` (PDF okuma ve bildirimler web'de çalışmaz).
 
+## Web uygulaması (VPS / Coolify)
+
+Repo kökündeki `Dockerfile` web sürümünü derler ve nginx ile sunar (PWA, ana ekrana eklenebilir).
+
+1. Coolify → **+ New → Application** → GitHub reposu `iamcanyilmaz/guvercin`, branch `main`.
+2. **Build Pack: Dockerfile**, **Port: 80**, domain: örn. `https://guvercin.canyilmaz.cloud`.
+3. **Deploy**. Her push'ta otomatik yeniden kurulsun istersen *Auto Deploy* açık kalsın.
+4. iPhone Safari'de adresi aç → **Paylaş → Ana Ekrana Ekle**.
+
+Web'de: PDF okuma çalışır (tarayıcı içinde). Bildirim ve FaceID yalnızca mobil uygulamada. Veriler o tarayıcıda saklanır; Profil'den **Yedeği kopyala / yükle**.
+
 ## Komutlar
 
 | Komut | Ne yapar |

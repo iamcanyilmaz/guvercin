@@ -21,7 +21,7 @@ import type { Card as CardT } from '@/core/types';
 
 type Src = 'risk' | 'ekstre';
 type FStatus = 'reading' | 'ok' | 'needPassword' | 'wrongPassword' | 'notStatement' | 'risk' | 'error';
-interface PFile { key: string; name: string; uri: string; status: FStatus; pw: string; res?: StatementResult; risk?: RiskReport; msg?: string }
+interface PFile { key: string; name: string; uri: string; b64?: string; status: FStatus; pw: string; res?: StatementResult; risk?: RiskReport; msg?: string }
 
 const riskLine = (r: RiskReport) => {
   const c = r.items.filter((i) => i.type === 'kart').length, l = r.items.filter((i) => i.type === 'kredi' && i.debt > 0.5).length, k = r.items.filter((i) => i.type === 'kmh').length;
@@ -55,12 +55,12 @@ export default function ImportScreen() {
   const read = async (f: PFile, pw?: string) => {
     setF(f.key, { status: 'reading' });
     try {
-      const b64 = await new File(f.uri).base64();
+      const b64 = f.b64 ?? (await new File(f.uri).base64());
       const r = await extractPdf(b64, pw);
       if (!r.ok) { setF(f.key, { status: r.error === 'needPassword' ? 'needPassword' : r.error === 'wrongPassword' ? 'wrongPassword' : 'error', msg: r.message }); return; }
       const text = r.pages.flat().join('\n');
       const kind = detectKind(text);
-      try { new File(f.uri).delete(); } catch { /* cache copy already gone */ }
+      if (Platform.OS !== 'web') { try { new File(f.uri).delete(); } catch { /* cache copy already gone */ } }
       if (kind === 'risk' || isRiskReport(r.pages[0] || [])) {
         const rr = parseRisk(r.pages);
         setF(f.key, rr.items.length ? { status: 'risk', risk: rr } : { status: 'error', msg: 'Raporda kredi bilgisi bulunamadı' }); return;
@@ -70,10 +70,12 @@ export default function ImportScreen() {
     } catch (e) { setF(f.key, { status: 'error', msg: String(e) }); }
   };
   const pick = async () => {
-    if (Platform.OS === 'web') { flash('PDF okuma telefonda çalışır'); return; }
-    const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', multiple: true, copyToCacheDirectory: true });
+    const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', multiple: true, copyToCacheDirectory: true, base64: Platform.OS === 'web' });
     if (r.canceled) return;
-    const add: PFile[] = r.assets.map((a) => ({ key: uid('f'), name: a.name, uri: a.uri, status: 'reading', pw: '' }));
+    const add: PFile[] = r.assets.map((a) => {
+      const web = (a as { base64?: string }).base64;
+      return { key: uid('f'), name: a.name, uri: a.uri, b64: web ? web.slice(web.indexOf(',') + 1) : undefined, status: 'reading' as FStatus, pw: '' };
+    });
     setFiles((fs) => [...fs, ...add]); setView('files');
     for (const f of add) await read(f);
   };
