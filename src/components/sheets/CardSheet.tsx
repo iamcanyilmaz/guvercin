@@ -43,7 +43,7 @@ export function CardSheet({ visible, onClose, edit }: { visible: boolean; onClos
     if (r <= 0 || r > 0.1) { flash('Aylık faiz oranını gir (örn. 4,25)'); return; }
     const st = parseNum(stmt); const u = Math.max(parseNum(used), st);
     if (u > lim * 1.1) { flash('Kullanılan, limitten büyük görünüyor'); return; }
-    const c: Card = { id: edit?.id || uid('c'), bank, name: name.trim() || b.short + ' kart', limit: lim, cut, due, last4: edit?.last4, rate: r, revolve: st > 0 && revolve, stmt: st, used: u, inst: edit?.inst || [0, 0, 0, 0, 0, 0], src: 'manual' };
+    const c: Card = { id: edit?.id || uid('c'), bank, name: name.trim() || b.short + ' kart', limit: lim, cut, due, last4: edit?.last4, rate: r, revolve: st > 0 && revolve, stmt: st, used: u, inst: edit?.inst || [0, 0, 0, 0, 0, 0], src: 'manual', stmtPeriod: useStore.getState().data.period };
     upsertCard(c); flash(edit ? '✓ Kart güncellendi' : '💳 ' + c.name + ' eklendi'); onClose();
   };
 

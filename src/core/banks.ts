@@ -50,3 +50,9 @@ export const CATS: Record<string, string> = {
 };
 export const EXP_CATS = ['market', 'ulasim', 'kafe', 'yemek', 'abonelik', 'fatura', 'giyim', 'diger'];
 export const INC_CATS = ['maas', 'harclik', 'freelance', 'diger'];
+
+/** "Garanti Bonus", but never "Akbank Akbank kart". */
+export function cardTitle(c: { bank: string; name: string }): string {
+  const b = BANKS[c.bank as BankId] || BANKS.diger;
+  return c.name.toLocaleLowerCase('tr-TR').startsWith(b.short.toLocaleLowerCase('tr-TR')) ? c.name : b.short + ' ' + c.name;
+}

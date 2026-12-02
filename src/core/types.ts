@@ -17,6 +17,8 @@ export interface Card {
   used: number; // used limit
   inst: number[]; // installments falling into next 6 statements, index 0 = current
   src: Source;
+  stmtPeriod?: string; // 'YYYY-MM' the statement amount was last entered for
+  late?: number; // overdue amount reported by Risk Merkezi
 }
 
 export interface Loan {
@@ -31,6 +33,9 @@ export interface Loan {
   rate: number; // monthly
   day: number; // payment day
   src: Source;
+  principal?: number; // remaining principal reported by Risk Merkezi
+  amount?: number; // amount originally drawn (kullandırım)
+  opened?: string; // ISO date
 }
 
 export interface Kmh {
@@ -76,6 +81,9 @@ export interface CloseReport {
   late: string[];
 }
 
+export interface RiskApp { date: string; bank: string; type: string; amount: number | null }
+export interface RiskInfo { date: string; asOf: string; apps: RiskApp[]; seen?: boolean }
+
 export interface Data {
   cards: Card[];
   loans: Loan[];
@@ -92,6 +100,7 @@ export interface Data {
   todoDay: string; // 'YYYY-MM-DD' the todo ticks belong to
   lastClose: CloseReport | null;
   imported: Record<string, boolean>;
+  risk?: RiskInfo | null;
 }
 
 export interface Settings {

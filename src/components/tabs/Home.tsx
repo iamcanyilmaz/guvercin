@@ -7,10 +7,12 @@ import { LIME, useTheme } from '@/store/theme';
 import { BankBadge, Bar, Btn, Card, Check, EmoBadge, Money, Press, Row, T } from '../ui';
 import { Icon } from '../Icon';
 import { fmt0, signed, MF } from '@/core/format';
-import { BANKS } from '@/core/banks';
+import { BANKS, cardTitle } from '@/core/banks';
 import { parsePeriod } from '@/core/engine';
 import type { Tx } from '@/core/types';
 import type { TabId } from '@/app/main';
+import { StatementPrompt } from '../StatementPrompt';
+import { recentApps } from '@/core/risk';
 
 const QUICK: [string, string, string, number][] = [['ulasim', 'Otobüs', 'Otobüs', -25], ['kafe', 'Kahve', 'Kahve', -110], ['yemek', 'Yemek', 'Yemek', -250], ['harclik', 'Harçlık', 'Harçlık', 500]];
 
@@ -40,8 +42,21 @@ export function HomeTab({ X, go, onEditTx }: { X: Derived; go: (t: TabId) => voi
   }
 
   const pp = parsePeriod(d.period);
+  const apps = recentApps(d);
+  const estN = d.cards.filter((c) => c.src === 'risk').length + d.loans.filter((l) => l.src === 'risk').length;
   return (
     <View style={{ gap: 12 }}>
+      {estN > 0 && (
+        <Card onPress={() => router.push('/import')} style={{ backgroundColor: t.pRed }}>
+          <Row><EmoBadge k="harita" size={40} /><View style={{ flex: 1 }}><T w="s" color={t.pRedInk}>Tek seferlik {estN} soru kaldı</T><T size={12} color={t.pRedInk} style={{ opacity: 0.75 }}>Kartların kesim günü ve kredilerin taksiti raporda yok · 1 dakika sürer</T></View><Icon name="next" color={t.pRedInk} size={18} /></Row>
+        </Card>
+      )}
+      {d.risk && !d.risk.seen && apps.length >= 2 && (
+        <Card>
+          <Row><EmoBadge k="kalkan" size={40} /><View style={{ flex: 1 }}><T w="s" size={14}>Son 30 günde {apps.length} kredi başvurusu</T><T size={12} color={t.sub}>Kısa sürede çok başvuru kredi notunu olumsuz etkileyebilir; yenisini bir süre beklet.</T></View>
+            <Press label="Uyarıyı kapat" onPress={() => useStore.getState().patch({ risk: { ...d.risk!, seen: true } })} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" color={t.muted} size={16} /></Press></Row>
+        </Card>
+      )}
       {X.isPastPeriod && (
         <Card onPress={() => go('plan')} style={{ backgroundColor: t.pRed }}>
           <Row><EmoBadge k="kapanis" size={40} /><View style={{ flex: 1 }}><T w="s" color={t.pRedInk}>{MF[pp.m]} kapanışı bekliyor</T><T size={12} color={t.pRedInk} style={{ opacity: 0.75 }}>Ödediklerini gir, plan yeni aya göre kurulsun</T></View><Icon name="next" color={t.pRedInk} size={18} /></Row>
@@ -54,7 +69,7 @@ export function HomeTab({ X, go, onEditTx }: { X: Derived; go: (t: TabId) => voi
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: LIME }}><T size={14}>🏆</T><T w="s" size={12} color="#0B0B0C">Bugün en avantajlı</T></View>
             {!!best.last4 && <T size={13} color="rgba(255,255,255,0.55)" num>•••• {best.last4}</T>}
           </Row>
-          <Row gap={10} style={{ marginTop: 18 }}><BankBadge bank={best.bank} size={34} /><T w="m" size={16} color="rgba(255,255,255,0.8)">{BANKS[best.bank].short} {best.name}</T></Row>
+          <Row gap={10} style={{ marginTop: 18 }}><BankBadge bank={best.bank} size={34} /><T w="m" size={16} color="rgba(255,255,255,0.8)">{cardTitle(best)}</T></Row>
           <Row gap={8} style={{ alignItems: 'baseline', marginTop: 4 }}><T w="s" size={76} color="#fff" num style={{ lineHeight: 84 }}>{best.vade}</T><T w="m" size={26} color="rgba(255,255,255,0.5)">gün vade</T></Row>
           <Row gap={8} style={{ marginTop: 10, flexWrap: 'wrap' }}>
             {[['✂️ Kesim: ' + best.lastCut + (best.src === 'risk' ? ' (tahmini)' : '')], ['📅 ' + best.vadeDate]].map(([s]) => <View key={s} style={{ height: 32, paddingHorizontal: 13, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', justifyContent: 'center' }}><T size={13} color="rgba(255,255,255,0.85)" num>{s}</T></View>)}
@@ -73,6 +88,8 @@ export function HomeTab({ X, go, onEditTx }: { X: Derived; go: (t: TabId) => voi
           )}
         </View>
       )}
+
+      <StatementPrompt cards={X.cards} />
 
       <DebtStrip X={X} go={go} />
 

@@ -42,6 +42,11 @@ export function buildReminders(today = new Date()): Item[] {
       const when = s.notifLead === 0 ? 'bugün' : s.notifLead + ' gün sonra';
       out.push({ date: at(y, m, c.due), title: c.name + ' · son ödeme ' + when, body: plan != null ? 'Plana göre ' + fmt0(plan) + ' öde.' : c.revolve ? 'Asgariyle kalırsan faiz işler.' : 'Tamamını öde, faizsiz kal.' });
     });
+    d.cards.forEach((c) => {
+      if (c.src === 'risk') return;
+      const dt = new Date(y, m, Math.min(c.cut + 1, new Date(y, m + 1, 0).getDate()), hh, mm, 0, 0);
+      out.push({ date: dt, title: c.name + ' ekstren kesildi', body: 'Dönem borcunu gir ya da bankanın SMS’ini kopyalayıp Güvercin’e yapıştır.' });
+    });
     d.loans.forEach((l) => { if (k < l.left) out.push({ date: at(y, m, l.day), title: l.name + ' taksiti', body: fmt0(l.pay) + ' · ' + (s.notifLead === 0 ? 'bugün' : s.notifLead + ' gün sonra') }); });
   }
   return out.filter((x) => x.date.getTime() > today.getTime() + 60000).sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, 40);

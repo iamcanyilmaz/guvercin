@@ -12,14 +12,21 @@ import { CardSheet } from '@/components/sheets/CardSheet';
 import { DebtSheet } from '@/components/sheets/DebtSheet';
 import { PdfEngine, extractPdf } from '@/lib/pdf/PdfEngine';
 import { detectKind, parseStatement, type StatementResult } from '@/lib/pdf/parse';
-import { BANKS } from '@/core/banks';
+import { isRiskReport, parseRisk, type RiskReport } from '@/lib/pdf/risk';
+import { mergeRisk } from '@/core/risk';
+import { BANKS, cardTitle } from '@/core/banks';
 import { fmt0 } from '@/core/format';
 import { uid } from '@/core/engine';
 import type { Card as CardT } from '@/core/types';
 
 type Src = 'risk' | 'ekstre';
 type FStatus = 'reading' | 'ok' | 'needPassword' | 'wrongPassword' | 'notStatement' | 'risk' | 'error';
-interface PFile { key: string; name: string; uri: string; status: FStatus; pw: string; res?: StatementResult; msg?: string }
+interface PFile { key: string; name: string; uri: string; status: FStatus; pw: string; res?: StatementResult; risk?: RiskReport; msg?: string }
+
+const riskLine = (r: RiskReport) => {
+  const c = r.items.filter((i) => i.type === 'kart').length, l = r.items.filter((i) => i.type === 'kredi' && i.debt > 0.5).length, k = r.items.filter((i) => i.type === 'kmh').length;
+  return c + ' kart · ' + l + ' kredi · ' + k + ' ek hesap' + (r.asOf ? ' · ' + r.asOf.split('-').reverse().join('.') + ' itibarıyla' : '');
+};
 
 const GUIDE: Record<Src, { emo: string; title: string; sub: string; steps: [string, string][]; url: string; btn: string }> = {
   risk: { emo: 'edevlet', title: 'e-Devlet Risk Raporu', sub: 'Tüm bankalardaki kart, kredi ve ek hesabını tek PDF’te bulur. Ayda 1 kez ücretsiz.', steps: [['🔎', 'e-Devlet’te “Risk Merkezi Raporu” ara'], ['📩', 'Başvur · SMS ile gelen rapor şifresini gir'], ['⬇️', 'PDF’i indir ya da Paylaş → Güvercin']], url: 'https://www.turkiye.gov.tr/', btn: 'e-Devlet’i aç' },
@@ -38,9 +45,9 @@ export default function ImportScreen() {
   const [debtEdit, setDebtEdit] = useState<{ loan?: typeof d.loans[number]; kmh?: typeof d.kmh[number] }>({});
 
   const items = [
-    ...d.cards.map((c) => ({ id: c.id, bank: c.bank, name: BANKS[c.bank].short + ' ' + c.name, sub: c.src === 'risk' ? 'Kesim ve son ödeme günü tahmini' : 'Kesim ' + c.cut + ' · son ödeme ' + c.due, k: c.src, card: c })),
+    ...d.cards.map((c) => ({ id: c.id, bank: c.bank, name: cardTitle(c), sub: c.src === 'risk' ? 'Kesim ve son ödeme günü tahmini' : 'Kesim ' + c.cut + ' · son ödeme ' + c.due, k: c.src, card: c })),
     ...d.loans.map((l) => ({ id: l.id, bank: l.bank, name: l.name, sub: l.src === 'risk' ? 'Taksit planı tahmini · onayla' : l.left + ' taksit kaldı · ' + fmt0(l.pay) + '/ay', k: l.src, loan: l })),
-    ...d.kmh.map((k) => ({ id: k.id, bank: k.bank, name: k.name, sub: k.src === 'risk' ? 'Faiz oranı tahmini' : 'Ek hesap', k: k.src, kmh: k })),
+    ...d.kmh.map((k) => ({ id: k.id, bank: k.bank, name: k.name, sub: k.bal > 0.5 ? (k.src === 'risk' ? 'Bakiye ' + fmt0(k.bal) + ' · faiz oranı tahmini' : 'Bakiye ' + fmt0(k.bal)) : 'Limit ' + fmt0(k.limit) + ' · kullanılmıyor', k: k.src === 'risk' && k.bal <= 0.5 ? 'manual' : k.src, kmh: k })),
   ];
   const full = items.filter((x) => x.k !== 'risk').length;
 
@@ -54,7 +61,10 @@ export default function ImportScreen() {
       const text = r.pages.flat().join('\n');
       const kind = detectKind(text);
       try { new File(f.uri).delete(); } catch { /* cache copy already gone */ }
-      if (kind === 'risk') { setF(f.key, { status: 'risk' }); return; }
+      if (kind === 'risk' || isRiskReport(r.pages[0] || [])) {
+        const rr = parseRisk(r.pages);
+        setF(f.key, rr.items.length ? { status: 'risk', risk: rr } : { status: 'error', msg: 'Raporda kredi bilgisi bulunamadı' }); return;
+      }
       if (kind !== 'ekstre') { setF(f.key, { status: 'notStatement' }); return; }
       setF(f.key, { status: 'ok', res: parseStatement(r.pages) });
     } catch (e) { setF(f.key, { status: 'error', msg: String(e) }); }
@@ -70,9 +80,17 @@ export default function ImportScreen() {
 
   const importAll = () => {
     const ok = files.filter((f) => f.status === 'ok' && f.res && f.res.bank);
-    if (!ok.length) { flash('İçe aktarılacak ekstre yok'); return; }
+    const risks = files.filter((f) => f.status === 'risk' && f.risk);
+    if (!ok.length && !risks.length) { flash('İçe aktarılacak dosya yok'); return; }
     if (!consent) { flash('Aydınlatma onayını işaretle'); return; }
+    let riskMsg = '';
+    risks.forEach((f) => {
+      const { data, summary } = mergeRisk(useStore.getState().data, f.risk!);
+      patch(data);
+      riskMsg = summary.cards + ' kart · ' + summary.loans + ' kredi · ' + summary.kmh + ' ek hesap' + (summary.late.length ? ' · ⚠️ ' + summary.late.length + ' gecikme' : '');
+    });
     let n = 0;
+    const d = useStore.getState().data;
     ok.forEach((f) => {
       const r = f.res!;
       const same = d.cards.filter((c) => c.bank === r.bank);
@@ -81,13 +99,13 @@ export default function ImportScreen() {
       const card: CardT = {
         id: match?.id || uid('c'), bank: r.bank!, name: r.cardName || match?.name || BANKS[r.bank!].short + ' kart', limit: lim || Math.max(r.stmt || 0, 1000),
         cut: r.cut ? Math.min(28, r.cut.d) : match?.cut || 15, due: r.due ? Math.min(28, r.due.d) : match?.due || 25, last4: r.last4 || match?.last4,
-        rate: r.rate || match?.rate || 0.0425, revolve: match?.revolve || false, stmt: r.stmt ?? match?.stmt ?? 0,
+        rate: r.rate || match?.rate || 0.0425, revolve: match?.revolve || false, stmt: r.stmt ?? match?.stmt ?? 0, stmtPeriod: d.period,
         used: r.avail != null && lim ? Math.max(0, lim - r.avail) : match?.used ?? r.stmt ?? 0, inst: match?.inst || [0, 0, 0, 0, 0, 0], src: 'ekstre',
       };
       upsertCard(card); n++;
     });
-    patch({ imported: { ...useStore.getState().data.imported, ekstre: true } });
-    flash('✓ ' + n + ' kart güncellendi · takvim kesinleşti');
+    if (n) patch({ imported: { ...useStore.getState().data.imported, ekstre: true } });
+    flash(riskMsg ? '✓ Rapor eklendi · ' + riskMsg : '✓ ' + n + ' kart güncellendi · takvim kesinleşti');
     setFiles([]); setConsent(false); setView('hub');
   };
 
@@ -98,7 +116,7 @@ export default function ImportScreen() {
       case 'needPassword': return ['🔐 Şifreli', t.pRed, t.pRedFg];
       case 'wrongPassword': return ['✕ Şifre hatalı', t.pRed, t.pRedFg];
       case 'notStatement': return ['✕ Ekstre değil', t.pRed, t.pRedFg];
-      case 'risk': return ['🏛️ Risk raporu', t.card2, t.text];
+      case 'risk': return ['✓ Risk raporu', t.pGreen, t.pGreenFg];
       default: return ['✕ Okunamadı', t.pRed, t.pRedFg];
     }
   };
@@ -135,7 +153,7 @@ export default function ImportScreen() {
                 {items.map((x, i) => (
                   <View key={x.id} style={{ paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderColor: t.line, marginTop: i ? 0 : 8 }}>
                     <Row><BankBadge bank={x.bank} size={34} radius={11} /><View style={{ flex: 1 }}><T w="s" size={14} numberOfLines={1}>{x.name}</T><T size={11} color={t.muted} num>{x.sub}</T></View>
-                      <View style={{ height: 24, paddingHorizontal: 9, borderRadius: 12, justifyContent: 'center', backgroundColor: x.k === 'risk' ? t.pRed : t.pGreen }}><T w="s" size={11} color={x.k === 'risk' ? t.pRedFg : t.pGreenFg}>{x.k === 'ekstre' ? '✓ Ekstre' : x.k === 'manual' ? '✓ Elle' : '~ Tahmini'}</T></View></Row>
+                      <View style={{ height: 24, paddingHorizontal: 9, borderRadius: 12, justifyContent: 'center', backgroundColor: x.k === 'risk' ? t.pRed : t.pGreen }}><T w="s" size={11} color={x.k === 'risk' ? t.pRedFg : t.pGreenFg}>{x.k === 'ekstre' ? '✓ Ekstre' : x.k === 'manual' ? '✓ Tamam' : '~ Tahmini'}</T></View></Row>
                     {x.k === 'risk' && 'card' in x && x.card && fix?.id !== x.id && (
                       <Row gap={8} style={{ marginTop: 8, marginLeft: 46 }}>
                         <Btn title="📄 Ekstresini ekle" kind="ink" h={34} size={12} onPress={() => { setSrc('ekstre'); pick(); }} />
@@ -170,7 +188,6 @@ export default function ImportScreen() {
             <View style={{ gap: 10, marginTop: 10 }}>
               {GUIDE[src].steps.map(([e, s], i) => <Card key={s} pad={14} style={{ borderRadius: 22 }}><Row gap={14}><View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: t.ink, alignItems: 'center', justifyContent: 'center' }}><T w="b" size={13} color={t.inkFg}>{i + 1}</T></View><T size={20}>{e}</T><T w="m" style={{ flex: 1 }}>{s}</T></Row></Card>)}
             </View>
-            {src === 'risk' && <View style={{ padding: 14, borderRadius: 20, backgroundColor: t.pRed, marginTop: 4 }}><T size={13} color={t.pRedInk} style={{ lineHeight: 18 }}>Risk raporu okuyucusu, gerçek rapor örneğiyle tamamlanıyor. Şimdilik raporu yüklersen tanınır; kartları ekstreyle ya da elle eklemen gerekir.</T></View>}
             <View style={{ height: 14 }} />
             {!!GUIDE[src].url && <Btn title={GUIDE[src].btn + ' ↗'} onPress={() => Linking.openURL(GUIDE[src].url).catch(() => {})} />}
             <Btn title={src === 'ekstre' ? '📎 PDF’leri seç' : '📎 Raporu seç'} kind={GUIDE[src].url ? 'outline' : 'lime'} onPress={pick} />
@@ -189,7 +206,7 @@ export default function ImportScreen() {
                       {r?.bank ? <BankBadge bank={r.bank} size={36} radius={12} /> : <EmoBadge k="pdf" size={36} radius={12} />}
                       <View style={{ flex: 1 }}>
                         <T w="s" size={13} numberOfLines={1}>{f.name}</T>
-                        <T size={11} color={t.muted} num>{f.status === 'ok' && r ? (r.bank ? BANKS[r.bank].short + ' ' + (r.cardName || 'kart') : 'Banka tanınmadı') + (r.stmt != null ? ' · borç ' + fmt0(r.stmt) : '') + (r.due ? ' · son ödeme ' + r.due.d : '') : f.status === 'notStatement' ? 'Kart ekstresi gibi görünmüyor' : f.status === 'risk' ? 'Risk raporu tanındı · okuyucu yakında' : f.status === 'needPassword' || f.status === 'wrongPassword' ? 'Bankanın SMS/e-postasındaki PDF şifresi' : f.status === 'error' ? 'Dosya açılamadı' : ''}</T>
+                        <T size={11} color={t.muted} num>{f.status === 'ok' && r ? (r.bank ? BANKS[r.bank].short + ' ' + (r.cardName || 'kart') : 'Banka tanınmadı') + (r.stmt != null ? ' · borç ' + fmt0(r.stmt) : '') + (r.due ? ' · son ödeme ' + r.due.d : '') : f.status === 'notStatement' ? 'Kart ekstresi gibi görünmüyor' : f.status === 'risk' && f.risk ? riskLine(f.risk) : f.status === 'needPassword' || f.status === 'wrongPassword' ? 'Bankanın SMS/e-postasındaki PDF şifresi' : f.status === 'error' ? 'Dosya açılamadı' : ''}</T>
                       </View>
                       <View style={{ height: 24, paddingHorizontal: 9, borderRadius: 12, justifyContent: 'center', backgroundColor: bg }}><T w="s" size={11} color={fg}>{lab}</T></View>
                     </Row>
@@ -201,7 +218,15 @@ export default function ImportScreen() {
                         <Btn title="Aç" kind="ink" h={44} size={14} onPress={() => read(f, f.pw)} />
                       </Row>
                     )}
-                    {['notStatement', 'error', 'risk'].includes(f.status) && <Btn title="Kaldır" kind="danger" h={32} size={12} style={{ alignSelf: 'flex-start', marginTop: 8, marginLeft: 48 }} onPress={() => setFiles((fs) => fs.filter((x) => x.key !== f.key))} />}
+                    {f.status === 'risk' && f.risk && (
+                      <View style={{ marginTop: 8, marginLeft: 48, gap: 6 }}>
+                        {f.risk.items.filter((i) => i.type !== 'kredi' || i.debt > 0.5).map((i, k) => (
+                          <Row key={k} gap={8}><BankBadge bank={i.bank} size={22} radius={7} /><T size={12} style={{ flex: 1 }} numberOfLines={1}>{i.bankLabel} · {i.type === 'kart' ? 'Kart' : i.type === 'kmh' ? 'Ek hesap' : 'Kredi'}{i.limit ? ' · limit ' + fmt0(i.limit) : ''}</T><T w="s" size={12} num color={i.debt > 0.5 ? t.neg : t.muted}>{i.debt > 0.5 ? '−' + fmt0(i.debt) : '0 ₺'}</T></Row>
+                        ))}
+                        <T size={11} color={t.muted}>Kesim/son ödeme günleri ve kredi taksitleri raporda yok; içe aktardıktan sonra tek seferlik tamamlarsın.</T>
+                      </View>
+                    )}
+                    {['notStatement', 'error'].includes(f.status) && <Btn title="Kaldır" kind="danger" h={32} size={12} style={{ alignSelf: 'flex-start', marginTop: 8, marginLeft: 48 }} onPress={() => setFiles((fs) => fs.filter((x) => x.key !== f.key))} />}
                   </View>
                 );
               })}
@@ -211,7 +236,7 @@ export default function ImportScreen() {
               <Check on={consent} /><T size={13} color={t.sub} style={{ flex: 1, lineHeight: 18 }}>Aydınlatma metnini okudum; dosyalarımın cihazımda işlenmesini onaylıyorum.</T>
             </Press>
             <View style={{ alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.pGreen }}><T w="s" size={12} color={t.pGreenFg}>🔒 Dosya cihazında işlenir, kopyası silinir</T></View>
-            <Btn title={'İçe aktar (' + files.filter((f) => f.status === 'ok' && f.res?.bank).length + ')'} onPress={importAll} disabled={files.some((f) => f.status === 'reading')} style={{ marginTop: 6 }} />
+            <Btn title={'İçe aktar (' + files.filter((f) => (f.status === 'ok' && f.res?.bank) || f.status === 'risk').length + ')'} onPress={importAll} disabled={files.some((f) => f.status === 'reading')} style={{ marginTop: 6 }} />
           </>
         )}
       </ScrollView>

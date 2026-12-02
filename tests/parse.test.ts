@@ -24,3 +24,12 @@ test('kinds', () => {
   assert.equal(detectKind('ENERJİSA Fatura tutarı'), 'unknown');
   assert.equal(detectBank('YAPI KREDİ BANKASI WorldCard'), 'yk');
 });
+
+import { parseSms } from '../src/lib/pdf/parse';
+test('sms paste', () => {
+  const a = parseSms('Bonus kartinizin hesap ozeti kesildi. Donem borcu: 14.320,40 TL, asgari odeme: 2.864,08 TL. Son odeme tarihi 09.12.2026');
+  assert.equal(a.stmt, 14320.4); assert.equal(a.min, 2864.08); assert.deepEqual(a.due, { d: 9, m: 12, y: 2026 });
+  const b = parseSms('Axess ekstreniz 9.785,15 TL. Son ödeme 04/01/2027. Asgari 1.957,03 TL');
+  assert.equal(b.stmt, 9785.15); assert.equal(b.min, 1957.03); assert.deepEqual(b.due, { d: 4, m: 1, y: 2027 });
+  assert.equal(parseSms('merhaba').stmt, null);
+});

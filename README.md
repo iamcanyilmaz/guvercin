@@ -6,6 +6,11 @@ Kartlarını değil, nakdini yönet. Türkiye için kredi kartı, kredi ve borç
 - **PDF'ler cihazda okunur:** pdf.js gizli bir WebView içinde, internetsiz çalışır; okunan dosyanın kopyası silinir.
 - **Banka / e-Devlet şifresi asla istenmez.**
 
+### Kurulum akışı
+1. **e-Devlet Risk Merkezi raporu** (ayda 1, tek PDF): tüm bankalardaki kartlar, krediler, ek hesaplar, kalan anapara ve son 6 ayın kredi başvuruları.
+2. **Tek seferlik sorular:** her kartın kesim/son ödeme günü; her kredinin aylık taksiti ve kalan taksit sayısı → gerçek faiz oranı kalan anaparadan hesaplanır.
+3. **Her ay:** kesim gününden sonra Kokpit'te kart başına tek rakam ("dönem borcu") ya da bankanın SMS'ini kopyala → **📋 SMS** ile yapıştır. Ekstre PDF'i şart değil.
+
 ## iPhone'da çalıştırma (Windows bilgisayar + Expo Go)
 
 1. Bilgisayara [Node.js LTS](https://nodejs.org) kur.
@@ -47,8 +52,8 @@ tests/            node:test birim testleri
 ## Yayın öncesi yapılacaklar
 
 - [ ] **Abonelik:** `src/lib/billing.ts` şu an TEST MODUNDA (ödeme alınmaz). RevenueCat + App Store / Play ürünleri bağlanacak; bu adım development build gerektirir (Expo Go'da çalışmaz).
-- [ ] **Risk Merkezi raporu ayrıştırıcısı:** gerçek örnek PDF ile yazılacak (`src/lib/pdf/parse.ts`).
-- [ ] **Banka ekstre ayrıştırıcıları:** genel ayrıştırıcı hazır; her banka gerçek örnekle doğrulanacak.
+- [x] **Risk Merkezi raporu ayrıştırıcısı** (`src/lib/pdf/risk.ts`) — gerçek raporla doğrulandı; kart, kredi, KMH ve başvurular.
+- [ ] **Banka ekstre PDF'leri:** isteğe bağlı. Genel ayrıştırıcı hazır; aylık ekstre tutarı için asıl yol SMS yapıştırma / tek rakam girişi.
 - [ ] **Yasal metinler:** `src/core/legal.ts` taslak; `[köşeli parantez]` alanlar doldurulacak, avukat kontrolü.
 - [ ] Uygulama ikonu ve splash görseli.
 - [ ] Ana ekran widget'ları (native extension, development build).

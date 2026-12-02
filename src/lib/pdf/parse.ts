@@ -15,10 +15,10 @@ export const parseDate = (s: string) => { const m = s.match(DATE); if (!m) retur
 const BANK_KEYS: [BankId, string[]][] = [
   ['garanti', ['garanti bbva', 'garanti bankasi', 'bonus card', 'bonus kredi', 'garantibbva']],
   ['akbank', ['akbank', 'axess', 'wings card']],
-  ['yk', ['yapi kredi', 'yapikredi', 'worldcard', 'world card']],
+  ['yk', ['yapi kredi', 'yapi ve kredi', 'yapikredi', 'worldcard', 'world card']],
   ['is', ['is bankasi', 'isbank', 'maximum kart', 'maximum card', 'turkiye is bankasi']],
   ['ziraat', ['ziraat', 'bankkart']],
-  ['vakif', ['vakifbank', 'vakiflar bankasi']],
+  ['vakif', ['vakifbank', 'vakiflar bankasi', 'vakif katilim']],
   ['halk', ['halkbank', 'halk bankasi', 'paraf']],
   ['qnb', ['qnb', 'finansbank', 'cardfinans']],
   ['deniz', ['denizbank']],
@@ -87,4 +87,30 @@ export function parseStatement(pages: string[][]): StatementResult {
   };
   ([['cut', 'kesim tarihi'], ['due', 'son ödeme tarihi'], ['stmt', 'dönem borcu'], ['limit', 'kart limiti']] as const).forEach(([k, l]) => { if (r[k] == null) r.missing.push(l); });
   return r;
+}
+
+/** Length-preserving fold (index positions map back to the original text). */
+export function foldKeep(s: string): string {
+  return s.replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase()
+    .replace(/[çÇ]/g, 'c').replace(/[ğĞ]/g, 'g').replace(/[ıİ]/g, 'i').replace(/[öÖ]/g, 'o').replace(/[şŞ]/g, 's').replace(/[üÜ]/g, 'u').replace(/[âÂ]/g, 'a').replace(/[îÎ]/g, 'i').replace(/[ûÛ]/g, 'u');
+}
+
+/**
+ * Statement facts from a bank SMS / notification text the user pasted
+ * (e.g. "Hesap özetiniz kesildi. Dönem borcu 14.320,40 TL, asgari 2.864,08 TL, son ödeme 09.12.2026").
+ */
+export function parseSms(text: string): { stmt: number | null; min: number | null; due: { d: number; m: number; y: number } | null } {
+  const f = foldKeep(text);
+  const after = (keys: string[], re: RegExp) => {
+    for (const k of keys) { const i = f.indexOf(k); if (i >= 0) { const m = text.slice(i + k.length, i + k.length + 60).match(re); if (m) return m[0]; } }
+    return null;
+  };
+  const AMT_G = /-?\d{1,3}(?:\.\d{3})*,\d{2}|-?\d+,\d{2}/;
+  const DATE_G = /\d{1,2}[./]\d{1,2}[./]\d{2,4}/;
+  const stmtS = after(['donem borcu', 'ekstre borcu', 'hesap ozeti borcu', 'hesap ozeti tutari', 'ekstre tutari', 'toplam borc', 'guncel borc', 'borcunuz', 'odenecek tutar'], AMT_G);
+  const minS = after(['asgari odeme tutari', 'asgari odeme', 'asgari tutar', 'asgari'], AMT_G);
+  const dueS = after(['son odeme tarihi', 'son odeme', 'son odeme gunu'], DATE_G);
+  let stmt = stmtS ? parseAmount(stmtS) : null;
+  if (stmt == null) { const all = (text.match(new RegExp(AMT_G.source, 'g')) || []).map((x) => parseAmount(x) || 0); if (all.length) stmt = Math.max(...all); }
+  return { stmt, min: minS ? parseAmount(minS) : null, due: parseDate(dueS || (text.match(DATE_G) || [''])[0]) };
 }
