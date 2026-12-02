@@ -1,0 +1,10 @@
+{
+  "name": "Güvercin",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm ci",
+  "forwardPorts": [8081],
+  "customizations": {
+    "codespaces": { "openFiles": ["TELEFONDAN.md"] },
+    "vscode": { "extensions": ["expo.vscode-expo-tools"] }
+  }
+}

@@ -25,6 +25,8 @@ Kartlarını değil, nakdini yönet. Türkiye için kredi kartı, kredi ve borç
 4. iPhone kamerasıyla terminaldeki QR kodu okut → Expo Go'da açılır.
    - Telefon ve bilgisayar aynı Wi-Fi'da olmalı. Olmuyorsa: `npx expo start --tunnel`.
 
+Bilgisayar yoksa: **[TELEFONDAN.md](TELEFONDAN.md)** (GitHub Codespaces + Expo Go).
+
 Tarayıcıda hızlı bakış: `npx expo start --web` (PDF okuma ve bildirimler web'de çalışmaz).
 
 ## Komutlar

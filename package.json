@@ -44,7 +44,8 @@
     "web": "expo start --web",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "gen:pdfjs": "node scripts/gen-pdfjs.mjs"
+    "gen:pdfjs": "node scripts/gen-pdfjs.mjs",
+    "phone": "expo start --tunnel --go"
   },
   "private": true
 }
